@@ -18,4 +18,14 @@ export type Bill = {
   bonus: string;
 };
 
-export const money = (n: number) => "$" + n.toLocaleString("en-US");
+export const money = (n: number) => "S$" + n.toLocaleString("en-US");
+
+/** "10 Dec, 8:35 pm", always in Singapore time. */
+export const when = (at: string | number) =>
+  new Date(at).toLocaleString("en-SG", {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Singapore",
+  });
