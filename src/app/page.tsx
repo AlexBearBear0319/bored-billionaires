@@ -1,194 +1,98 @@
 "use client";
 
-import confetti from "canvas-confetti";
-import { AnimatePresence } from "motion/react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { BillCard, type Direction } from "@/components/BillCard";
-import { LiveFeed } from "@/components/LiveFeed";
-import { Mascot, type Mood } from "@/components/Mascot";
+import { useEffect, useState } from "react";
+import { Mascot } from "@/components/Mascot";
 import { MoneyRain } from "@/components/MoneyRain";
-import { PaidModal } from "@/components/PaidModal";
-import { PostBillModal } from "@/components/PostBillModal";
-import { money, supabase, type Bill } from "@/lib/supabase";
-import { FORTUNE, loadWallet, saveWallet, spent, type Wallet } from "@/lib/wallet";
 
-const YES = [
-  "That was lunch money. For my lunch's lunch.",
-  "My accountant just fainted.",
-  "Fine. Don't tell the other billionaires.",
-  "I found more than that in my other pants.",
-];
-const NO = [
-  "Have you tried being born rich?",
-  "Sorry, I have a rocket payment due.",
-  "My money is very shy.",
-  "Can you pay me instead?",
+const BILLS = [
+  { nick: "@caifan_king", amount: "S$18", title: "Cai fan", excuse: "Auntie charged me extra for the gravy." },
+  { nick: "@ramenfund", amount: "S$2,400", title: "Room rent", excuse: "My landlord says good vibes are not a currency." },
+  { nick: "@coe_dreamer", amount: "S$106,000", title: "COE", excuse: "I just want to drive to JB for petrol." },
+  { nick: "@pearlgirl", amount: "S$38", title: "Bubble tea debt", excuse: "I said “last one” eleven times this week." },
 ];
 
-const bigButton = "min-h-16 flex-1 rounded-full border-4 border-black text-xl font-bold text-black shadow-[5px_5px_0_#000] active:translate-y-1";
-const topButton = "flex min-h-13 items-center rounded-2xl border-[3px] border-black px-4 font-bold text-black shadow-[4px_4px_0_#000] active:translate-y-1";
+const pill = "flex min-h-12 items-center justify-center rounded-full border-[3px] border-black px-4 text-center font-bold active:translate-y-1";
 
 export default function Home() {
-  const [deck, setDeck] = useState<Bill[]>([]);
   const [turn, setTurn] = useState(0);
-  const [direction, setDirection] = useState<Direction>("right");
-  const [mood, setMood] = useState<Mood>("idle");
-  const [quote, setQuote] = useState("I am SO bored. Show me a bill.");
-  const [wallet, setWallet] = useState<Wallet | null>(null);
-  const [paidBill, setPaidBill] = useState<Bill | null>(null);
-  const [posting, setPosting] = useState(false);
-  const [demo, setDemo] = useState(true);
-  const [problem, setProblem] = useState("");
-  const lastSwipe = useRef(0);
-
   useEffect(() => {
-    setWallet(loadWallet());
-
-    supabase
-      .from("bills")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .then(({ data, error }) => {
-        if (error) setProblem("Could not load the bills. Refresh to try again.");
-        else setDeck(data as Bill[]);
-      });
-
-    // Bills posted by other people jump in as the next card.
-    const channel = supabase
-      .channel(`bills-${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "bills" }, ({ new: row }) => {
-        const bill = row as Bill;
-        setDeck((old) => (old.some((b) => b.id === bill.id) ? old : [...old.slice(0, 1), bill, ...old.slice(1)]));
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    const timer = setInterval(() => setTurn((t) => t + 1), 2400);
+    return () => clearInterval(timer);
   }, []);
-
-  const swipe = useCallback(
-    (way: Direction, isDemo = false) => {
-      const bill = deck[0];
-      if (!bill || Date.now() - lastSwipe.current < 450) return;
-      lastSwipe.current = Date.now();
-
-      const paying = way === "right";
-      const lines = paying ? YES : NO;
-      setDirection(way);
-      setMood(paying ? "sad" : "happy");
-      setQuote(lines[turn % lines.length]);
-      setTurn(turn + 1);
-      setDeck([...deck.slice(1), bill]);
-      if (!paying) return;
-
-      confetti({ particleCount: 130, spread: 90, origin: { y: 0.65 }, colors: ["#8bf0ae", "#ffc933", "#ff5ca8", "#ffffff"] });
-      // The self-playing demo never writes to the database.
-      if (isDemo) return;
-
-      const current = wallet ?? loadWallet();
-      const next = { ...current, paid: [{ id: bill.id, amount: bill.amount }, ...current.paid] };
-      setWallet(next);
-      saveWallet(next);
-      setPaidBill(bill);
-      supabase
-        .from("payments")
-        .insert({ bill_id: bill.id, payer: next.name })
-        .then(({ error }) => {
-          if (error) setProblem("Your payment bounced. Try again.");
-        });
-    },
-    [deck, turn, wallet],
-  );
-
-  // Cards swipe by themselves until the visitor touches the page.
-  useEffect(() => {
-    if (!demo || deck.length === 0) return;
-    const timer = setTimeout(() => swipe(turn % 3 === 2 ? "left" : "right", true), 2200);
-    return () => clearTimeout(timer);
-  }, [demo, deck.length, turn, swipe]);
-
-  function posted(bill: Bill) {
-    const current = wallet ?? loadWallet();
-    const next = { ...current, posted: [bill.id, ...current.posted] };
-    setWallet(next);
-    saveWallet(next);
-    setDeck((old) => [bill, ...old.filter((b) => b.id !== bill.id)]);
-    setTurn((t) => t + 1);
-    setMood("happy");
-    setQuote("Ooh, a fresh one.");
-    setPosting(false);
-  }
-
-  const fortune = FORTUNE - spent(wallet);
-  const bill = deck[0];
+  const bill = BILLS[turn % BILLS.length];
 
   return (
-    <div
-      onPointerDownCapture={() => setDemo(false)}
-      onKeyDownCapture={() => setDemo(false)}
-      className="relative min-h-dvh overflow-x-hidden"
-    >
+    <div className="relative min-h-dvh overflow-x-hidden">
       <MoneyRain />
 
-      <header className="relative flex flex-wrap items-center justify-between gap-4 px-5 py-5 lg:px-10">
-        <div className="animate-wiggle font-display text-3xl text-gold">Bored Billionaires</div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="rounded-2xl border-[3px] border-black bg-white px-4 py-1 text-black shadow-[4px_4px_0_#000]">
-            <div className="text-xs">You are {wallet?.name ?? "very rich"}</div>
-            <div className="font-display text-xl">{money(fortune)}</div>
-          </div>
-          <Link href="/deeds" className={`${topButton} bg-mint`}>
-            My good deeds ({wallet?.paid.length ?? 0})
-          </Link>
-          <button onClick={() => setPosting(true)} className={`${topButton} bg-pink`}>
-            Post your bill
-          </button>
-        </div>
+      <header className="relative mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-5">
+        <div className="animate-wiggle font-display text-2xl text-gold sm:text-3xl">Bored Billionaires</div>
+        <Link href="/join?mode=login" className={`${pill} bg-white text-black shadow-[4px_4px_0_#000]`}>
+          Log in
+        </Link>
       </header>
 
-      <main className="relative flex flex-col items-center gap-10 px-5 pb-10 pt-2 lg:flex-row lg:items-start lg:justify-center lg:gap-14">
-        <section className="w-full max-w-sm text-center lg:text-left">
-          <h1 className="font-display text-4xl leading-tight lg:text-6xl">You&apos;re a billionaire now.</h1>
-          <p className="mt-3 text-lg">Strangers have bills. Swipe right to pay them. Swipe left to be a monster.</p>
-          <div className="hidden lg:block">
-            <p className="mt-5 rounded-3xl border-[3px] border-black bg-white p-4 font-bold text-black shadow-[5px_5px_0_#000]">{quote}</p>
-            <div className="mt-4 flex justify-center">
-              <Mascot mood={mood} />
+      <main className="relative mx-auto flex max-w-6xl flex-col items-center gap-12 px-5 pb-12 lg:flex-row lg:items-start lg:justify-between">
+        <section className="w-full max-w-xl">
+          <p className="inline-block -rotate-2 rounded-full border-[3px] border-black bg-[#d7263d] px-4 py-1 text-sm font-bold">
+            Made in Singapore 🇸🇬
+          </p>
+          <h1 className="mt-3 font-display text-5xl leading-[1.08] sm:text-6xl">
+            <span className="text-gold">Huat ah!</span> You&apos;re a billionaire now.
+          </h1>
+          <p className="mt-4 text-xl">
+            Someone cannot pay for their cai fan. You have S$1,000,000,000. Swipe right and settle it for them lah.
+          </p>
+
+          <div className="mt-7 grid gap-5 sm:grid-cols-2">
+            <div className="flex flex-col gap-3 rounded-3xl border-4 border-black bg-gold p-5 text-black shadow-[7px_7px_0_#000]">
+              <h2 className="font-display text-2xl">I&apos;m a Towkay 🤑</h2>
+              <p className="flex-1">Pay strangers&apos; bills and collect their thank-you notes.</p>
+              <Link href="/swipe" className={`${pill} bg-black text-white`}>
+                Play now, no sign-up
+              </Link>
+              <Link href="/join?role=billionaire" className={`${pill} bg-white`}>
+                Sign up for my wallet
+              </Link>
+            </div>
+            <div className="flex flex-col gap-3 rounded-3xl border-4 border-black bg-white p-5 text-black shadow-[7px_7px_0_#000]">
+              <h2 className="font-display text-2xl">I&apos;m broke lah 🥲</h2>
+              <p className="flex-1">Post your bill and let a towkay chope it.</p>
+              <span className="self-start rotate-2 rounded-full bg-[#b00e2a] px-3 py-1 text-sm font-bold text-white">COMING SOON</span>
+              <Link href="/join?role=broke" className={`${pill} bg-pink`}>
+                Join the queue
+              </Link>
             </div>
           </div>
         </section>
 
-        <section className="w-full max-w-[340px]">
-          <div className="relative h-[440px]">
-            <div className="absolute inset-0 rotate-6 rounded-3xl border-4 border-black bg-pink" />
+        <section aria-label="Preview of bills being paid" className="w-full max-w-[320px]">
+          <div className="relative h-[380px]">
+            <div className="absolute inset-0 rotate-6 rounded-3xl border-4 border-black bg-[#d7263d]" />
             <div className="absolute inset-0 -rotate-3 rounded-3xl border-4 border-black bg-gold" />
-            <AnimatePresence custom={direction}>
-              {bill && <BillCard key={`${bill.id}-${turn}`} bill={bill} direction={direction} onSwipe={swipe} />}
-            </AnimatePresence>
+            <div key={turn} className="absolute inset-0 flex animate-pop flex-col gap-3 rounded-3xl border-4 border-black bg-white p-6 text-black">
+              <div className="flex items-center justify-between gap-2 text-sm font-bold">
+                <span className="rounded-full bg-[#b00e2a] px-3 py-1 text-white">VERY OVERDUE</span>
+                <span>{bill.nick}</span>
+              </div>
+              <div className="mt-3 font-display text-5xl leading-none">{bill.amount}</div>
+              <div className="text-2xl font-bold">{bill.title}</div>
+              <p className="border-t-4 border-dashed border-black pt-4 text-lg leading-snug">{bill.excuse}</p>
+              <div className="absolute inset-x-0 bottom-6 flex justify-center">
+                <div className="animate-slam rounded-2xl border-8 border-[#0a6b36] px-5 font-display text-5xl text-[#0a6b36]" style={{ animationDelay: "0.9s" }}>
+                  PAID!
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="mt-8 flex gap-4">
-            <button onClick={() => swipe("left")} className={`${bigButton} bg-white`}>
-              Ew, no
-            </button>
-            <button onClick={() => swipe("right")} className={`${bigButton} bg-gold`}>
-              Pay it
-            </button>
+          <div className="mt-5 flex justify-center">
+            <Mascot mood={turn % 2 ? "happy" : "sad"} />
           </div>
-          {problem && (
-            <p role="alert" className="mt-4 rounded-xl bg-white p-3 text-center font-bold text-[#b00e2a]">
-              {problem}
-            </p>
-          )}
-          <p className="mt-6 rounded-3xl border-[3px] border-black bg-white p-4 text-center font-bold text-black lg:hidden">{quote}</p>
         </section>
-
-        <LiveFeed />
       </main>
 
-      {paidBill && <PaidModal bill={paidBill} fortune={fortune} onClose={() => setPaidBill(null)} />}
-      {posting && <PostBillModal onClose={() => setPosting(false)} onPosted={posted} />}
+      <p className="relative pb-6 text-center text-sm">Fake money only. No real wallets were harmed.</p>
     </div>
   );
 }

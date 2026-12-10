@@ -53,7 +53,7 @@ export function BillCard({
         <span className="rounded-full bg-[#b00e2a] px-3 py-1 text-white">VERY OVERDUE</span>
         <span className="truncate">{bill.nick}</span>
       </div>
-      <div className="mt-4 font-display text-6xl leading-none sm:text-7xl">{money(bill.amount)}</div>
+      <div className="mt-4 font-display text-5xl leading-none">{money(bill.amount)}</div>
       <h2 className="break-words text-2xl font-bold leading-tight">{bill.title}</h2>
       <p className="break-words border-t-4 border-dashed border-black pt-4 text-lg leading-snug">{bill.excuse}</p>
       <div className="mt-auto text-center text-xs text-neutral-500">Drag me left or right</div>
